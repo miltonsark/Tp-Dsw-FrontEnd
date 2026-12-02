@@ -43,7 +43,7 @@ export class ConfirmarCompraComponent implements OnInit {
       error: () => {},
     });
 
-    // obtenerCliente() lanza un error si no hay clienteId guardado, por eso se controla antes
+    // Solo un cliente tiene ficha para mostrar (si no, obtenerCliente() avisaría el error por el Observable)
     if (this.auth.getClienteId()) {
       this.auth.obtenerCliente().subscribe({
         next: (respuesta) => (this.cliente = respuesta.data),

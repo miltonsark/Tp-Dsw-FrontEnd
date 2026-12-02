@@ -35,4 +35,17 @@ test.describe('Login', () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     await expect(page).toHaveURL(/\/login$/);
   });
+
+  test('cambiar el rol guardado en el navegador no habilita pantallas de otro rol', async ({ page }) => {
+    await loginComoCliente(page);
+
+    // Lo que intentaría alguien con las herramientas del navegador: escribirse rol=admin y recargar
+    await page.evaluate(() => localStorage.setItem('rol', 'admin'));
+    await page.goto('/usuarios');
+
+    // El rol lo confirma el servidor (GET /usuarios/me): sigue siendo cliente
+    await expect(page).not.toHaveURL(/\/usuarios/);
+    await expect(page.getByRole('heading', { name: 'Usuarios' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /Hola, cliente/ })).toBeVisible();
+  });
 });

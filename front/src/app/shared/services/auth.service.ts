@@ -1,6 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface LoginResponse {
@@ -16,6 +16,23 @@ export interface LoginResponse {
     operarioId?: string;
   };
 }
+
+/**
+ * Sesión confirmada por el servidor (GET /usuarios/me). Es la única fuente del rol y de los
+ * perfiles: lo que quede guardado en el navegador nunca habilita pantallas ni acciones.
+ */
+export interface Sesion {
+  usuarioId: string;
+  usuario: string;
+  rol: string;
+  clienteId: string | null;
+  vendedorId: string | null;
+  operarioId: string | null;
+  perfil: string | null;
+}
+
+/** Datos que versiones anteriores guardaban en localStorage: se borran al cerrar sesión. */
+const CLAVES_VIEJAS = ['rol', 'usuarioId', 'clienteId', 'vendedorId', 'operarioId'];
 
 @Injectable({
   providedIn: 'root'
@@ -36,6 +53,9 @@ export class AuthService {
   // Guardar el token en el localStorage
   saveToken(token: string): void {
     localStorage.setItem('token', token);
+    // Un token nuevo es otra sesión: hay que volver a pedirla al servidor
+    this.sesionActual.set(null);
+    this.sesionEnCamino = null;
   }
 
   // Obtener el token desde el localStorage
@@ -43,20 +63,25 @@ export class AuthService {
     return localStorage.getItem('token');
   }
 
-  // Eliminar el token (por ejemplo, al cerrar sesión)
+  /** Sesión confirmada por el servidor, en memoria (se pierde al recargar y se vuelve a pedir). */
+  private readonly sesionActual = signal<Sesion | null>(null);
+  readonly sesion = this.sesionActual.asReadonly();
+  /** Pedido a /usuarios/me en curso: si dos guards preguntan a la vez, se hace uno solo. */
+  private sesionEnCamino: Observable<Sesion | null> | null = null;
+
+  // Cerrar sesión: se borra el token, el carrito y la sesión en memoria
   logout(): void {
     localStorage.removeItem('token');
-    localStorage.removeItem('rol');
-    localStorage.removeItem('usuarioId');
-    localStorage.removeItem('clienteId');
-    localStorage.removeItem('vendedorId');
-    localStorage.removeItem('operarioId');
     localStorage.removeItem('carrito');
+    CLAVES_VIEJAS.forEach((clave) => localStorage.removeItem(clave));
+    this.sesionActual.set(null);
+    this.sesionEnCamino = null;
   }
 
   /**
    * Hay sesión si existe un token y no está vencido (campo exp del JWT).
    * Si venció, se borran los datos guardados para que la app abra el login.
+   * El payload solo se lee para saber si venció: nunca para dar permisos.
    */
   isAuthenticated(): boolean {
     if (!this.getToken()) {
@@ -71,48 +96,53 @@ export class AuthService {
     return true;
   }
 
-  // Guardar el clienteId en localStorage
-  saveCliente(clienteId: string): void {
-    localStorage.setItem('clienteId', clienteId);
+  /**
+   * Sesión actual según el servidor. Sin token devuelve null. Si ya está en memoria la devuelve;
+   * si no, la pide a GET /usuarios/me (por ejemplo, después de recargar la página).
+   * Si el servidor no la confirma (cuenta desactivada, token inválido, sin conexión),
+   * cierra la sesión y devuelve null: ante la duda, no se habilita nada.
+   */
+  cargarSesion(): Observable<Sesion | null> {
+    if (!this.isAuthenticated()) {
+      return of(null);
+    }
+    const actual = this.sesionActual();
+    if (actual) {
+      return of(actual);
+    }
+    if (!this.sesionEnCamino) {
+      this.sesionEnCamino = this.http.get<{ data: Sesion }>(`${this.usuariosApiUrl}/me`).pipe(
+        map((respuesta) => respuesta.data),
+        tap((sesion) => this.sesionActual.set(sesion)),
+        catchError(() => {
+          this.logout();
+          return of(null);
+        }),
+        finalize(() => (this.sesionEnCamino = null)),
+        shareReplay(1),
+      );
+    }
+    return this.sesionEnCamino;
   }
 
-  // Obtener el clienteId desde el localStorage
-  getClienteId(): string | null {
-    return localStorage.getItem('clienteId');
-  }
-
-  saveVendedorId(vendedorId: string): void {
-    localStorage.setItem('vendedorId', vendedorId);
-  }
-
-  getVendedorId(): string | null {
-    return localStorage.getItem('vendedorId');
-  }
-
-  saveOperarioId(operarioId: string): void {
-    localStorage.setItem('operarioId', operarioId);
-  }
-
-  getOperarioId(): string | null {
-    return localStorage.getItem('operarioId');
-  }
-
-  saveUsuarioId(usuarioId: string): void {
-    localStorage.setItem('usuarioId', usuarioId);
+  getRol(): string | null {
+    return this.sesionActual()?.rol ?? null;
   }
 
   getUsuarioId(): string | null {
-    return localStorage.getItem('usuarioId');
+    return this.sesionActual()?.usuarioId ?? null;
   }
 
-  // Guardar el rol del usuario autenticado
-  saveRol(rol: string): void {
-    localStorage.setItem('rol', rol);
+  getClienteId(): string | null {
+    return this.sesionActual()?.clienteId ?? null;
   }
 
-  // Obtener el rol del usuario autenticado
-  getRol(): string | null {
-    return localStorage.getItem('rol');
+  getVendedorId(): string | null {
+    return this.sesionActual()?.vendedorId ?? null;
+  }
+
+  getOperarioId(): string | null {
+    return this.sesionActual()?.operarioId ?? null;
   }
 
   getDecodedTokenPayload(): Record<string, any> | null {
@@ -137,9 +167,9 @@ export class AuthService {
 
   // Método para obtener los datos del cliente con el clienteId
   obtenerCliente(): Observable<any> {
-    const clienteId = this.getClienteId();  // Obtener el clienteId desde el localStorage
+    const clienteId = this.getClienteId();  // De la sesión confirmada por el servidor
     if (!clienteId) {
-      throw new Error('Cliente no encontrado en localStorage');  // Verifica que clienteId esté en localStorage
+      throw new Error('No hay un cliente en la sesión');
     }
 
     return this.http.get(`${this.clientesApiUrl}/${clienteId}`);  // El token se agrega desde el interceptor

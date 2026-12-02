@@ -36,6 +36,12 @@ Abrir: `http://localhost:4200`
 - `npm run test:e2e`: tests end-to-end (Playwright).
 - `npm run test:e2e:evidencia`: igual que el anterior, pero guarda capturas de cada paso en `../docs/evidencia-e2e/`.
 
+## Sesión y permisos
+
+El front guarda en `localStorage` solo el token y el carrito. El rol y los perfiles (`clienteId`, `vendedorId`, `operarioId`) salen de `GET /usuarios/me` y quedan en memoria (`AuthService.sesion`): los guards esperan esa respuesta antes de abrir una pantalla, así que cambiar algo a mano en el navegador no habilita rutas ni botones de otro rol. Al recargar la página se vuelve a pedir. Si el servidor no confirma la sesión (cuenta desactivada, token vencido), se cierra.
+
+La autorización real la sigue haciendo el back en cada pedido; el front solo decide qué mostrar.
+
 ## E2E (Playwright)
 
 Prueba cuatro flujos reales:
@@ -43,6 +49,7 @@ Prueba cuatro flujos reales:
 - **Compra** (cliente): login → catálogo → agregar productos → "Tu pedido" → enviar → detalle del pedido pendiente.
 - **Solicitar Servicio** (cliente y operario): el cliente pide un servicio → el operario lo acepta y lo finaliza con las horas reales → el cliente ve su solicitud finalizada con el importe final.
 - **ABM de Usuarios** (admin): crea la cuenta de una persona, la edita (contraseña), la desactiva y la reactiva, comprobando en cada paso qué pasa al iniciar sesión; al eliminar a la persona su cuenta queda desactivada y sin vínculo, y recién ahí se puede eliminar. Además comprueba que un operario no ve ni abre *Usuarios*.
+- **Login**: credenciales incorrectas, ruta protegida sin sesión, entrar y salir, y que escribir `rol=admin` en `localStorage` y recargar no abre pantallas de admin.
 - **Facturación** (cliente y admin): el cliente pide una rastra → el admin concreta la venta (eligiendo vendedor) y la factura → el comprobante muestra el neto, el IVA 21% y el total → una segunda facturación de la misma venta es rechazada (409) → el cliente ve la factura en *Mis facturas* y no puede facturar ni cancelar.
 
 Los cuatro corren en dos tamaños de pantalla (móvil 390 px y escritorio 1280 px). Usa el front real y el back real con una **base MongoDB efímera** (nunca toca Atlas ni el `.env`).

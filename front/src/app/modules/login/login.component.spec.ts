@@ -2,11 +2,15 @@ import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { Subject, of, throwError } from 'rxjs';
-import { AuthService } from '../../shared/services/auth.service';
+import { AuthService, Sesion } from '../../shared/services/auth.service';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoginComponent } from './login.component';
 import { MENSAJE_ERROR_SERVIDOR, MENSAJE_SIN_CONEXION } from '../../shared/utils/errores';
+
+const sesion = (rol: string): Sesion => ({
+  usuarioId: 'usuario-1', usuario: 'usuario', rol, clienteId: null, vendedorId: null, operarioId: null, perfil: null,
+});
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
@@ -15,15 +19,7 @@ describe('LoginComponent', () => {
   let routerSpy: jasmine.SpyObj<Router>;
 
   beforeEach(async () => {
-    authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', [
-      'login',
-      'saveToken',
-      'saveUsuarioId',
-      'saveCliente',
-      'saveVendedorId',
-      'saveOperarioId',
-      'saveRol'
-    ]);
+    authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['login', 'saveToken', 'cargarSesion']);
 
     routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
 
@@ -41,17 +37,14 @@ describe('LoginComponent', () => {
     fixture.detectChanges();
   });
 
-  it('debe guardar credenciales y redirigir a dashboard de cliente', () => {
+  it('guarda solo el token y toma el rol de la sesión que confirma el servidor', () => {
     authServiceSpy.login.and.returnValue(of({
       message: 'Login exitoso',
       token: 'jwt-token',
-      data: {
-        usuarioId: 'usuario-1',
-        clienteId: 'cliente-1',
-        rol: 'cliente',
-        activo: true
-      }
+      // Aunque la respuesta del login diga otra cosa, manda lo que confirma /usuarios/me
+      data: { usuarioId: 'usuario-1', clienteId: 'cliente-1', rol: 'admin', activo: true }
     }));
+    authServiceSpy.cargarSesion.and.returnValue(of(sesion('cliente')));
 
     component.usuario = 'usuario';
     component.contrasena = 'password';
@@ -59,10 +52,33 @@ describe('LoginComponent', () => {
     component.onLogin();
 
     expect(authServiceSpy.saveToken).toHaveBeenCalledWith('jwt-token');
-    expect(authServiceSpy.saveUsuarioId).toHaveBeenCalledWith('usuario-1');
-    expect(authServiceSpy.saveCliente).toHaveBeenCalledWith('cliente-1');
-    expect(authServiceSpy.saveRol).toHaveBeenCalledWith('cliente');
+    expect(authServiceSpy.cargarSesion).toHaveBeenCalled();
+    expect(localStorage.getItem('rol')).toBeNull();
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/cliente-dashboard']);
+    expect(component.enviando).toBeFalse();
+  });
+
+  it('si el servidor no confirma la sesión, avisa y no navega', () => {
+    authServiceSpy.login.and.returnValue(of({ message: 'Login exitoso', token: 'jwt-token', data: { rol: 'cliente' } }));
+    authServiceSpy.cargarSesion.and.returnValue(of(null));
+
+    component.onLogin();
+
+    expect(component.errorMessage).toBe('No pudimos iniciar tu sesión. Probá de nuevo en unos minutos.');
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+
+  it('el botón sigue deshabilitado mientras se confirma la sesión', () => {
+    const confirmacion = new Subject<Sesion | null>();
+    authServiceSpy.login.and.returnValue(of({ message: 'Login exitoso', token: 'jwt-token', data: { rol: 'cliente' } }));
+    authServiceSpy.cargarSesion.and.returnValue(confirmacion);
+
+    component.onLogin();
+    expect(component.enviando).toBeTrue();
+
+    confirmacion.next(sesion('cliente'));
+    confirmacion.complete();
+    expect(component.enviando).toBeFalse();
   });
 
   it('debe mostrar mensaje amigable cuando falla login', () => {
@@ -142,6 +158,7 @@ describe('LoginComponent', () => {
       token: 'jwt-token',
       data: { rol: 'vendedor', activo: true }
     }));
+    authServiceSpy.cargarSesion.and.returnValue(of(sesion('vendedor')));
 
     component.onLogin();
 
@@ -154,6 +171,7 @@ describe('LoginComponent', () => {
       token: 'jwt-token',
       data: { rol: 'operario', activo: true }
     }));
+    authServiceSpy.cargarSesion.and.returnValue(of(sesion('operario')));
 
     component.onLogin();
 

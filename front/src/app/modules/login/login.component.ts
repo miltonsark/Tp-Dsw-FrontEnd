@@ -36,19 +36,15 @@ export class LoginComponent {
     this.enviando = true;
 
     this.authService.login(this.usuario, this.contrasena).pipe(
-      switchMap((response: LoginResponse | any) => {
-        const token = response?.token ?? response?.data?.token;
-        if (!token) {
+      switchMap((response: LoginResponse) => {
+        // Sin token no hay sesión. El rol de esta respuesta no se usa: lo confirma /usuarios/me
+        if (!response?.token) {
           this.errorMessage = MENSAJE_SESION_FALLIDA;
-          return EMPTY;
-        }
-        if (response?.data?.activo === false) {
-          this.errorMessage = MENSAJE_USUARIO_DESACTIVADO;
           return EMPTY;
         }
 
         // El rol y los perfiles los confirma el servidor (GET /usuarios/me); no se guardan en el navegador
-        this.authService.saveToken(token);
+        this.authService.saveToken(response.token);
         return this.authService.cargarSesion();
       }),
       finalize(() => (this.enviando = false)),

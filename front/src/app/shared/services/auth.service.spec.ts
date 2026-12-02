@@ -124,4 +124,25 @@ describe('AuthService', () => {
       expect(service.getRol()).toBe('vendedor');
     });
   });
+
+  describe('obtenerCliente', () => {
+    beforeEach(() => service.saveToken(tokenDePrueba({ exp: ahora + 3600 })));
+
+    it('sin cliente en la sesión, el error llega por el Observable y no como excepción', () => {
+      let error: Error | undefined;
+      expect(() => service.obtenerCliente().subscribe({ error: (e) => (error = e) })).not.toThrow();
+      expect(error?.message).toBe('No hay un cliente en la sesión');
+      http.expectNone(() => true);
+    });
+
+    it('con la sesión de un cliente pide su ficha', () => {
+      service.cargarSesion().subscribe();
+      http.expectOne(URL_ME).flush({ data: sesionCliente });
+
+      let nombre = '';
+      service.obtenerCliente().subscribe(({ data }) => (nombre = data.nombre));
+      http.expectOne(`${environment.apiUrl}/clientes/c1`).flush({ data: { _id: 'c1', nombre: 'Juan' } });
+      expect(nombre).toBe('Juan');
+    });
+  });
 });

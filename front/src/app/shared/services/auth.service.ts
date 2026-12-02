@@ -1,7 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { Cliente } from '../models/cliente.model';
 
 /** Respuesta de POST /usuarios/login, tal como la devuelve el back. */
 export interface LoginResponse {
@@ -165,13 +166,15 @@ export class AuthService {
     }
   }
 
-  // Método para obtener los datos del cliente con el clienteId
-  obtenerCliente(): Observable<any> {
-    const clienteId = this.getClienteId();  // De la sesión confirmada por el servidor
+  /**
+   * Ficha del cliente de la sesión. Si la sesión no es de un cliente, el error llega por el
+   * Observable (como cualquier otro error de un pedido), nunca como una excepción al llamar.
+   */
+  obtenerCliente(): Observable<{ data: Cliente }> {
+    const clienteId = this.getClienteId();
     if (!clienteId) {
-      throw new Error('No hay un cliente en la sesión');
+      return throwError(() => new Error('No hay un cliente en la sesión'));
     }
-
-    return this.http.get(`${this.clientesApiUrl}/${clienteId}`);  // El token se agrega desde el interceptor
+    return this.http.get<{ data: Cliente }>(`${this.clientesApiUrl}/${clienteId}`);  // El token se agrega desde el interceptor
   }
 }

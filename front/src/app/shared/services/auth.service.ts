@@ -3,17 +3,17 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
+/** Respuesta de POST /usuarios/login, tal como la devuelve el back. */
 export interface LoginResponse {
   message: string;
   token: string;
-  data?: {
-    usuarioId?: string;
-    usuario?: string;
-    rol?: string;
-    activo?: boolean;
-    clienteId?: string;
-    vendedorId?: string;
-    operarioId?: string;
+  data: {
+    usuarioId: string;
+    usuario: string;
+    rol: string;
+    clienteId: string | null;
+    vendedorId: string | null;
+    operarioId: string | null;
   };
 }
 

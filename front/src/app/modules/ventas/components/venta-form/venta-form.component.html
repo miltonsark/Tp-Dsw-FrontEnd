@@ -10,7 +10,7 @@
   }
 
   <fieldset>
-    <legend>Cliente y vendedor</legend>
+    <legend>{{ esAdmin ? 'Cliente y vendedor' : 'Cliente' }}</legend>
     <div class="grid-campos">
       <app-campo etiqueta="Cliente" para="clienteId" [error]="error('clienteId')">
         <select class="form-select" id="clienteId" formControlName="clienteId" [class.is-invalid]="error('clienteId')"
@@ -21,14 +21,16 @@
           }
         </select>
       </app-campo>
-      <app-campo etiqueta="Vendedor" para="vendedorId" [opcional]="true" ayuda="Si lo dejás vacío, se asigna quien la concrete.">
-        <select class="form-select" id="vendedorId" formControlName="vendedorId">
-          <option value="">Sin asignar</option>
-          @for (v of vendedores; track v._id) {
-            <option [value]="v._id">{{ v.nombre }} {{ v.apellido }}</option>
-          }
-        </select>
-      </app-campo>
+      @if (esAdmin) {
+        <app-campo etiqueta="Vendedor" para="vendedorId" [opcional]="true" ayuda="Si lo dejás vacío, se asigna quien la concrete.">
+          <select class="form-select" id="vendedorId" formControlName="vendedorId">
+            <option value="">Sin asignar</option>
+            @for (v of vendedores; track v._id) {
+              <option [value]="v._id">{{ v.nombre }} {{ v.apellido }}</option>
+            }
+          </select>
+        </app-campo>
+      }
       <app-campo etiqueta="Fecha de entrega" para="fechaEntrega" [opcional]="true">
         <input class="form-control" type="date" id="fechaEntrega" formControlName="fechaEntrega">
       </app-campo>

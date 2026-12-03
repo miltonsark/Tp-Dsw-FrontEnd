@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { VentasService } from '../../ventas.service';
 import { ClientesService } from '../../../clientes/cliente.service';
@@ -48,7 +48,8 @@ export class VentaFormComponent extends FormularioBase<Venta> {
       clientes: inject(ClientesService).getClientes().pipe(map((r) => r.data)),
       productos: inject(ProductosService).getProductos().pipe(map((r) => r.data)),
       servicios: inject(ServiciosService).getServicios().pipe(map((r) => r.data)),
-      vendedores: inject(VendedoresService).getVendedores().pipe(map((r) => r.data)),
+      // Solo el admin elige el vendedor: el listado de vendedores es solo para él (un vendedor ve únicamente su propio perfil)
+      vendedores: this.esAdmin ? inject(VendedoresService).getVendedores().pipe(map((r) => r.data)) : of([] as Vendedor[]),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (listas) => {
         const porNombre = <T>(campo: (x: T) => string) => (a: T, b: T) => campo(a).localeCompare(campo(b));

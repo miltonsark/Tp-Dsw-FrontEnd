@@ -1,4 +1,5 @@
-import { Directive, ElementRef, OnInit, inject } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -18,6 +19,8 @@ export abstract class FormularioBase<T> implements OnInit {
   protected readonly router = inject(Router);
   protected readonly notificaciones = inject(NotificacionService);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Para cancelar las suscripciones que se abren fuera del constructor (ej. en crearFormulario). */
+  protected readonly destroyRef = inject(DestroyRef);
 
   form!: FormGroup;
   id: string | null = null;
@@ -52,7 +55,8 @@ export abstract class FormularioBase<T> implements OnInit {
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id) {
       this.cargando = true;
-      this.obtener$(this.id).subscribe({
+      // Si se sale de la pantalla antes de que responda, la suscripción se cancela y no se navega ni se avisa de más
+      this.obtener$(this.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (entidad) => {
           this.cargarEnFormulario(entidad);
           this.cargando = false;

@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, Validators } from '@angular/forms';
@@ -32,7 +33,7 @@ export class ServicioFormComponent extends FormularioBase<Servicio> {
 
   constructor() {
     super();
-    inject(OperariosService).getOperarios().subscribe({
+    inject(OperariosService).getOperarios().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ data }) => (this.operarios = [...data].sort((a, b) => a.apellido.localeCompare(b.apellido))),
       error: (err: HttpErrorResponse) => {
         this.errorOperarios = 'No se pudieron cargar los operarios. Podés guardar el servicio sin asignar uno.';

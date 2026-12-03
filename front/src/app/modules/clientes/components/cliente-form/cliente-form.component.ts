@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, Validators } from '@angular/forms';
 import { map } from 'rxjs';
@@ -29,7 +30,7 @@ export class ClienteFormComponent extends FormularioBase<Cliente> {
 
   constructor() {
     super();
-    inject(LocalidadesService).getLocalidades().subscribe({
+    inject(LocalidadesService).getLocalidades().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ data }) => (this.localidades = [...data].sort((a, b) => a.nombre.localeCompare(b.nombre))),
       error: (err: HttpErrorResponse) => {
         this.errorLocalidades = 'No se pudieron cargar las localidades. Podés guardar el cliente sin elegir una.';

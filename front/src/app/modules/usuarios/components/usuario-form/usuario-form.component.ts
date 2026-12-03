@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, Validators } from '@angular/forms';
 import { Observable, forkJoin, map } from 'rxjs';
 import { UsuariosService } from '../../usuario.service';
@@ -59,7 +60,7 @@ export class UsuarioFormComponent extends FormularioBase<Usuario> {
       activo: [true],
     });
     // Cada rol tiene sus propias personas: al cambiar de rol hay que elegir de nuevo
-    form.controls.rol.valueChanges.subscribe((rol) => {
+    form.controls.rol.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((rol) => {
       form.controls.perfilId.setValue('');
       if (rol) this.cargarPerfiles(rol);
     });
@@ -133,7 +134,7 @@ export class UsuarioFormComponent extends FormularioBase<Usuario> {
     if (!campo) return;
 
     this.cargandoPerfiles = true;
-    forkJoin({ cuentas: this.usuarios.getUsuarios(), personas: this.personas$(rol) }).subscribe({
+    forkJoin({ cuentas: this.usuarios.getUsuarios(), personas: this.personas$(rol) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ cuentas, personas }) => {
         // Si mientras tanto cambió el rol, esta respuesta ya no corresponde
         if (this.rolPedido !== rol) return;

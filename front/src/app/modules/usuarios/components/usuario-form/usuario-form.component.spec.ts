@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, RouterModule, provideRouter } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { UsuarioFormComponent } from './usuario-form.component';
 import { UsuariosService } from '../../usuario.service';
 import { ClientesService } from '../../../clientes/cliente.service';
@@ -160,5 +160,54 @@ describe('UsuarioFormComponent', () => {
       componente.guardar();
       expect(usuarios.actualizar).toHaveBeenCalledWith('u-yo', { usuario: 'admin', contraseña: 'otra-clave', activo: true });
     });
+  });
+});
+
+describe('UsuarioFormComponent: ciclo de vida', () => {
+  let fixture: ComponentFixture<UsuarioFormComponent>;
+  let componente: UsuarioFormComponent;
+  let usuarios: jasmine.SpyObj<UsuariosService>;
+  let clientes$: Subject<{ data: unknown[] }>;
+  let notificaciones: jasmine.SpyObj<NotificacionService>;
+
+  beforeEach(() => {
+    clientes$ = new Subject();
+    usuarios = jasmine.createSpyObj<UsuariosService>('UsuariosService', ['getUsuarios']);
+    usuarios.getUsuarios.and.returnValue(of({ data: [] as any }));
+    notificaciones = jasmine.createSpyObj<NotificacionService>('NotificacionService', ['exito', 'error']);
+
+    TestBed.configureTestingModule({
+      declarations: [UsuarioFormComponent],
+      imports: [ReactiveFormsModule, RouterModule, CampoComponent, PageHeaderComponent],
+      providers: [
+        provideRouter([]),
+        { provide: UsuariosService, useValue: usuarios },
+        { provide: ClientesService, useValue: { getClientes: () => clientes$ } },
+        { provide: VendedoresService, useValue: { getVendedores: () => of({ data: [] }) } },
+        { provide: OperariosService, useValue: { getOperarios: () => of({ data: [] }) } },
+        { provide: AuthService, useValue: { getUsuarioId: () => 'u-yo' } },
+        { provide: NotificacionService, useValue: notificaciones },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+      ],
+    });
+    fixture = TestBed.createComponent(UsuarioFormComponent);
+    componente = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('si se destruye antes de que respondan las personas, no se muestra el error (suscripción cancelada)', () => {
+    fixture.destroy();
+    clientes$.error(new Error('falló'));
+
+    expect(componente.errorPerfiles).toBe('');
+    expect(componente.cargandoPerfiles).toBeTrue();
+  });
+
+  it('al destruirse deja de escuchar los cambios del rol', () => {
+    const pedidos = usuarios.getUsuarios.calls.count();
+    fixture.destroy();
+    componente.form.controls['rol'].setValue('vendedor');
+
+    expect(usuarios.getUsuarios.calls.count()).toBe(pedidos);
   });
 });

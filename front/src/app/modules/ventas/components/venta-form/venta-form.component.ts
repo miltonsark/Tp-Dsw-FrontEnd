@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -48,7 +49,7 @@ export class VentaFormComponent extends FormularioBase<Venta> {
       productos: inject(ProductosService).getProductos().pipe(map((r) => r.data)),
       servicios: inject(ServiciosService).getServicios().pipe(map((r) => r.data)),
       vendedores: inject(VendedoresService).getVendedores().pipe(map((r) => r.data)),
-    }).subscribe({
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (listas) => {
         const porNombre = <T>(campo: (x: T) => string) => (a: T, b: T) => campo(a).localeCompare(campo(b));
         this.clientes = listas.clientes.sort(porNombre((c: Cliente) => `${c.apellido} ${c.nombre}`));

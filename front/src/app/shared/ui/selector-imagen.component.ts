@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
 
-const TIPOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const TIPOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp'];
 const TAMANIO_MAXIMO = 5 * 1024 * 1024; // igual que el límite de multer en el backend
 
 /**
@@ -21,12 +21,12 @@ const TAMANIO_MAXIMO = 5 * 1024 * 1024; // igual que el límite de multer en el 
       </div>
       <div class="controles">
         <label class="form-label fw-semibold" [for]="id">Imagen <span class="text-secondary fw-normal">(opcional)</span></label>
-        <input class="form-control" type="file" [id]="id" accept="image/jpeg,image/png,image/webp,image/gif"
+        <input class="form-control" type="file" [id]="id" accept="image/jpeg,image/png,image/webp"
                [class.is-invalid]="error" [attr.aria-describedby]="id + '-ayuda'" (change)="alElegir($event)">
         @if (error) {
           <div class="invalid-feedback d-block" [id]="id + '-ayuda'">{{ error }}</div>
         } @else {
-          <div class="form-text" [id]="id + '-ayuda'">JPG, PNG, WEBP o GIF de hasta 5 MB.{{ imagenActual ? ' Si no elegís otra, se mantiene la actual.' : '' }}</div>
+          <div class="form-text" [id]="id + '-ayuda'">JPG, PNG o WEBP de hasta 5 MB.{{ imagenActual ? ' Si no elegís otra, se mantiene la actual.' : '' }}</div>
         }
         @if (archivo) {
           <button type="button" class="btn btn-link btn-sm px-0" (click)="quitar()">Descartar imagen elegida</button>
@@ -72,7 +72,7 @@ export class SelectorImagenComponent implements OnDestroy {
     this.archivo = null;
 
     if (archivo && !TIPOS_PERMITIDOS.includes(archivo.type)) {
-      this.error = 'Formato no permitido. Elegí una imagen JPG, PNG, WEBP o GIF.';
+      this.error = 'Formato no permitido. Elegí una imagen JPG, PNG o WEBP.';
     } else if (archivo && archivo.size > TAMANIO_MAXIMO) {
       this.error = 'La imagen pesa más de 5 MB.';
     } else if (archivo) {

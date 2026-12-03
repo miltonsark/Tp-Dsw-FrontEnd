@@ -25,9 +25,11 @@ describe('ConfirmarCompraComponent (Tu pedido)', () => {
   let confirmacion: { confirmar: jasmine.Spy };
   let notificaciones: { exito: jasmine.Spy; info: jasmine.Spy; error: jasmine.Spy };
   let navegar: jasmine.Spy;
+  let getProductos: jasmine.Spy;
 
   function crear(catalogo: Producto[] = [tractor(), cosechadora()]) {
     localStorage.clear();
+    getProductos = jasmine.createSpy('getProductos').and.returnValue(of({ data: catalogo }));
     ventas = { crearVenta: jasmine.createSpy('crearVenta').and.returnValue(of({ data: { _id: 'v-1' } })) };
     confirmacion = { confirmar: jasmine.createSpy('confirmar').and.returnValue(of(true)) };
     notificaciones = { exito: jasmine.createSpy('exito'), info: jasmine.createSpy('info'), error: jasmine.createSpy('error') };
@@ -38,7 +40,7 @@ describe('ConfirmarCompraComponent (Tu pedido)', () => {
       providers: [
         provideRouter([]),
         { provide: VentasService, useValue: ventas },
-        { provide: ProductosService, useValue: { getProductos: () => of({ data: catalogo }) } },
+        { provide: ProductosService, useValue: { getProductos: () => getProductos() } },
         { provide: AuthService, useValue: { getClienteId: () => null } },
         { provide: ConfirmacionService, useValue: confirmacion },
         { provide: NotificacionService, useValue: notificaciones },
@@ -219,5 +221,74 @@ describe('ConfirmarCompraComponent (Tu pedido)', () => {
     montar();
 
     expect(notificaciones.info).not.toHaveBeenCalled();
+  });
+
+  describe('mientras se actualizan los precios y el stock', () => {
+    const botonEnviar = (html: HTMLElement) =>
+      Array.from(html.querySelectorAll('button')).find((b) => /Enviar pedido|Actualizando precios/.test(b.textContent ?? '')) as HTMLButtonElement;
+
+    it('el botón queda deshabilitado con "Actualizando precios…" y no se puede enviar hasta que responda', () => {
+      crear().fijarCantidad(tractor(), 2);
+      const respuesta = new Subject<{ data: Producto[] }>();
+      getProductos.and.returnValue(respuesta);
+      const { componente, fixture, html } = montar();
+
+      expect(botonEnviar(html).disabled).toBeTrue();
+      expect(botonEnviar(html).textContent).toContain('Actualizando precios');
+      componente.enviar();
+      expect(ventas.crearVenta).not.toHaveBeenCalled();
+
+      respuesta.next({ data: [tractor(), cosechadora()] });
+      fixture.detectChanges();
+
+      expect(botonEnviar(html).disabled).toBeFalse();
+      expect(botonEnviar(html).textContent).toContain('Enviar pedido');
+      componente.enviar();
+      expect(ventas.crearVenta).toHaveBeenCalledTimes(1);
+    });
+
+    it('cuando termina de actualizar, el pedido muestra el precio de hoy y no el que estaba guardado', () => {
+      const carrito = crear([new Producto('p1', 'Tractor', '', 0, 1500, 5)]);
+      carrito.fijarCantidad(tractor(), 2); // guardado a $1000 c/u
+      const { html } = montar();
+
+      expect(carrito.total()).toBe(3000);
+      expect(html.textContent).toContain('3.000');
+    });
+
+    it('si no se pueden traer, avisa, no deja enviar y ofrece reintentar', () => {
+      crear().fijarCantidad(tractor(), 1);
+      getProductos.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+      const { componente, fixture, html } = montar();
+
+      expect(notificaciones.error).toHaveBeenCalled();
+      expect(componente.errorPrecios()).toBeTrue();
+      expect(html.querySelector('.alert-warning')?.textContent).toContain('Reintentar');
+      expect(botonEnviar(html).disabled).toBeTrue();
+      componente.enviar();
+      expect(ventas.crearVenta).not.toHaveBeenCalled();
+
+      getProductos.and.returnValue(of({ data: [tractor(), cosechadora()] }));
+      (html.querySelector('.alert-warning button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(componente.errorPrecios()).toBeFalse();
+      expect(html.querySelector('.alert-warning')).toBeNull();
+      expect(botonEnviar(html).disabled).toBeFalse();
+      componente.enviar();
+      expect(ventas.crearVenta).toHaveBeenCalledTimes(1);
+    });
+
+    it('si se sale de la pantalla antes de que respondan, no se avisa nada (suscripción cancelada)', () => {
+      crear().fijarCantidad(tractor(), 1);
+      const respuesta = new Subject<{ data: Producto[] }>();
+      getProductos.and.returnValue(respuesta);
+      const { fixture } = montar();
+
+      fixture.destroy();
+      respuesta.error(new HttpErrorResponse({ status: 500 }));
+
+      expect(notificaciones.error).not.toHaveBeenCalled();
+    });
   });
 });

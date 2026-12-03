@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Cliente } from '../../shared/models/cliente.model';
@@ -26,22 +27,18 @@ export class ConfirmarCompraComponent implements OnInit {
   private readonly notificaciones = inject(NotificacionService);
   private readonly confirmacion = inject(ConfirmacionService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   cliente: Cliente | null = null;
   enviando = false;
   errorServidor = '';
+  /** Mientras se piden los precios y el stock de hoy no se puede enviar: el pedido podría tener datos viejos. */
+  readonly actualizandoPrecios = signal(false);
+  /** Si no se pudieron traer, tampoco se envía (con precios sin confirmar) hasta reintentar. */
+  readonly errorPrecios = signal(false);
 
   ngOnInit(): void {
-    // Lo guardado en el navegador puede estar viejo: se ajusta al precio y stock de hoy
-    this.productos.getProductos().subscribe({
-      next: ({ data }) => {
-        if (this.carrito.actualizarProductos(data)) {
-          this.notificaciones.info('Actualizamos tu pedido: cambió el precio o el stock de algún producto.');
-        }
-      },
-      // Sin conexión, el pedido se muestra con lo último que se guardó
-      error: () => {},
-    });
+    this.actualizarPrecios();
 
     // Solo un cliente tiene ficha para mostrar (si no, obtenerCliente() avisaría el error por el Observable)
     if (this.auth.getClienteId()) {
@@ -53,9 +50,31 @@ export class ConfirmarCompraComponent implements OnInit {
     }
   }
 
+  /**
+   * Lo guardado en el navegador puede estar viejo: se ajusta al precio y stock de hoy.
+   * Hasta que responda no se puede enviar el pedido; si falla, se avisa y se puede reintentar.
+   */
+  actualizarPrecios(): void {
+    this.actualizandoPrecios.set(true);
+    this.errorPrecios.set(false);
+    this.productos.getProductos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ data }) => {
+        if (this.carrito.actualizarProductos(data)) {
+          this.notificaciones.info('Actualizamos tu pedido: cambió el precio o el stock de algún producto.');
+        }
+        this.actualizandoPrecios.set(false);
+      },
+      error: () => {
+        this.actualizandoPrecios.set(false);
+        this.errorPrecios.set(true);
+        this.notificaciones.error('No pudimos actualizar los precios y el stock. Reintentá antes de enviar el pedido.');
+      },
+    });
+  }
+
   /** Envía el pedido con las cantidades reales. El back toma el cliente del token y lo deja pendiente. */
   enviar(): void {
-    if (this.enviando || this.carrito.unidades() === 0) return;
+    if (this.enviando || this.actualizandoPrecios() || this.errorPrecios() || this.carrito.unidades() === 0) return;
     this.enviando = true;
     this.errorServidor = '';
 

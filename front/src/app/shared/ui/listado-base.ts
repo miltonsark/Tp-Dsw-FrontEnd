@@ -1,4 +1,4 @@
-import { Directive, OnInit, inject } from '@angular/core';
+import { DestroyRef, Directive, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
@@ -21,6 +21,8 @@ import { ConsultaListado, Listado } from '../models/listado.model';
 export abstract class ListadoBase<T extends { _id: string }> implements OnInit {
   protected readonly confirmacion = inject(ConfirmacionService);
   protected readonly notificaciones = inject(NotificacionService);
+  /** Para cancelar las suscripciones que se abren fuera del constructor (ej. en ngOnInit). */
+  protected readonly destroyRef = inject(DestroyRef);
 
   /** Registros de la página actual (tal como los devolvió el backend). */
   items: T[] = [];

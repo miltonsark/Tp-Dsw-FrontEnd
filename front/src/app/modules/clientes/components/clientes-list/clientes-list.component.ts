@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ClientesService } from '../../cliente.service';
 import { LocalidadesService } from '../../../localidades/localidad.service';
 import { Cliente } from '../../../../shared/models/cliente.model';
@@ -27,7 +28,7 @@ export class ClientesListComponent extends ListadoBase<Cliente> implements OnIni
 
   override ngOnInit(): void {
     super.ngOnInit();
-    this.localidadesService.getLocalidades().subscribe({
+    this.localidadesService.getLocalidades().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => (this.localidades = [...(r.data ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre))),
       error: () => (this.localidades = []),
     });

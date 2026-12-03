@@ -71,3 +71,46 @@ describe('VentaFormComponent', () => {
     expect(componente.clientes).toEqual([]);
   });
 });
+
+describe('VentaFormComponent: lista de vendedores según el rol', () => {
+  let getVendedores: jasmine.Spy;
+
+  function montar(rol: 'admin' | 'vendedor'): ComponentFixture<VentaFormComponent> {
+    getVendedores = jasmine.createSpy('getVendedores').and.returnValue(of({ data: [{ _id: 'v1', nombre: 'Ana', apellido: 'Gómez' }] }));
+    TestBed.configureTestingModule({
+      declarations: [VentaFormComponent],
+      imports: [ReactiveFormsModule, CampoComponent, PageHeaderComponent],
+      providers: [
+        provideRouter([]),
+        { provide: LOCALE_ID, useValue: 'es-AR' },
+        { provide: VentasService, useValue: {} },
+        { provide: ClientesService, useValue: { getClientes: () => of({ data: [] }) } },
+        { provide: ProductosService, useValue: { getProductos: () => of({ data: [] }) } },
+        { provide: ServiciosService, useValue: { getServicios: () => of({ data: [] }) } },
+        { provide: VendedoresService, useValue: { getVendedores } },
+        { provide: AuthService, useValue: { getRol: () => rol } },
+        { provide: NotificacionService, useValue: jasmine.createSpyObj('NotificacionService', ['exito', 'error']) },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+      ],
+    });
+    const fixture = TestBed.createComponent(VentaFormComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('el admin carga la lista de vendedores y puede elegir uno', () => {
+    const fixture = montar('admin');
+
+    expect(getVendedores).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.vendedores.length).toBe(1);
+    expect((fixture.nativeElement as HTMLElement).querySelector('#vendedorId')).not.toBeNull();
+  });
+
+  it('un vendedor no pide la lista de vendedores (el back se la niega) y no ve ese campo', () => {
+    const fixture = montar('vendedor');
+
+    expect(getVendedores).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.clientes).toEqual([]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('#vendedorId')).toBeNull();
+  });
+});

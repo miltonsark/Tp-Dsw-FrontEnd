@@ -86,13 +86,22 @@
       </div>
       <p class="subtexto mb-0">El pedido queda pendiente. Un vendedor confirma stock, precio final y fecha de entrega.</p>
 
+      @if (errorPrecios()) {
+        <div class="alert alert-warning mb-0" role="alert">
+          No pudimos actualizar los precios y el stock.
+          <button type="button" class="btn btn-link p-0 align-baseline" (click)="actualizarPrecios()">Reintentar</button>
+        </div>
+      }
+
       @if (errorServidor) {
         <div class="alert alert-danger mb-0" role="alert">{{ errorServidor }}</div>
       }
 
-      <button type="button" class="btn btn-primary btn-lg w-100" [disabled]="enviando" (click)="enviar()">
+      <button type="button" class="btn btn-primary btn-lg w-100" [disabled]="enviando || actualizandoPrecios() || errorPrecios()" (click)="enviar()">
         @if (enviando) {
           <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Enviando…
+        } @else if (actualizandoPrecios()) {
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Actualizando precios…
         } @else {
           Enviar pedido
         }

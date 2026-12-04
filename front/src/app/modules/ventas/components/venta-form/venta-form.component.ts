@@ -1,7 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { forkJoin, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { VentasService } from '../../ventas.service';
 import { ClientesService } from '../../../clientes/cliente.service';
@@ -15,6 +13,7 @@ import { Servicio } from '../../../../shared/models/servicio.model';
 import { Vendedor } from '../../../../shared/models/vendedor.model';
 import { AuthService } from '../../../../shared/services/auth.service';
 import { FormularioBase } from '../../../../shared/ui/formulario-base';
+import { BusquedaRemota } from '../../../../shared/ui/busqueda-remota';
 import { Validadores } from '../../../../shared/utils/validadores';
 
 /**
@@ -29,41 +28,53 @@ import { Validadores } from '../../../../shared/utils/validadores';
 export class VentaFormComponent extends FormularioBase<Venta> {
   private readonly fb = inject(FormBuilder);
   private readonly ventas = inject(VentasService);
+  private readonly clientesService = inject(ClientesService);
+  private readonly productosService = inject(ProductosService);
+  private readonly serviciosService = inject(ServiciosService);
+  private readonly vendedoresService = inject(VendedoresService);
   private readonly rol = inject(AuthService).getRol();
 
   protected readonly recurso = 'venta';
   protected override readonly genero = 'a';
   readonly rutaListado = '/ventas';
 
-  clientes: Cliente[] = [];
-  productos: Producto[] = [];
-  servicios: Servicio[] = [];
-  vendedores: Vendedor[] = [];
   readonly esAdmin = this.rol === 'admin';
   errorDetalle = '';
 
-  constructor() {
-    super();
-    forkJoin({
-      clientes: inject(ClientesService).getClientes().pipe(map((r) => r.data)),
-      productos: inject(ProductosService).getProductos().pipe(map((r) => r.data)),
-      servicios: inject(ServiciosService).getServicios().pipe(map((r) => r.data)),
-      // Solo el admin elige el vendedor: el listado de vendedores es solo para él (un vendedor ve únicamente su propio perfil)
-      vendedores: this.esAdmin ? inject(VendedoresService).getVendedores().pipe(map((r) => r.data)) : of([] as Vendedor[]),
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (listas) => {
-        const porNombre = <T>(campo: (x: T) => string) => (a: T, b: T) => campo(a).localeCompare(campo(b));
-        this.clientes = listas.clientes.sort(porNombre((c: Cliente) => `${c.apellido} ${c.nombre}`));
-        this.productos = listas.productos.sort(porNombre((p: Producto) => p.nombre));
-        this.servicios = listas.servicios.sort(porNombre((s: Servicio) => s.descripcion));
-        this.vendedores = listas.vendedores.sort(porNombre((v: Vendedor) => `${v.apellido} ${v.nombre}`));
-      },
-      error: () => this.notificaciones.error('No se pudieron cargar los clientes y productos.'),
-    });
+  // Los desplegables no descargan todos los registros: se piden de a una página y se buscan en el backend.
+  // Lo que ya está elegido se mantiene en las opciones aunque la búsqueda no lo incluya.
+  readonly clientesBusq = new BusquedaRemota<Cliente>(
+    (consulta) => this.clientesService.listar(consulta),
+    this.destroyRef,
+    () => [this.form?.value.clienteId],
+  );
+  readonly productosBusq = new BusquedaRemota<Producto>(
+    (consulta) => this.productosService.listar(consulta),
+    this.destroyRef,
+    () => this.items?.controls.map((item) => item.value.productoId) ?? [],
+  );
+  readonly serviciosBusq = new BusquedaRemota<Servicio>(
+    (consulta) => this.serviciosService.listar(consulta),
+    this.destroyRef,
+    () => this.form?.value.servicioIds ?? [],
+  );
+  readonly vendedoresBusq = new BusquedaRemota<Vendedor>(
+    (consulta) => this.vendedoresService.listar(consulta),
+    this.destroyRef,
+    () => [this.form?.value.vendedorId],
+  );
+
+  override ngOnInit(): void {
+    super.ngOnInit();
+    this.clientesBusq.cargar();
+    this.productosBusq.cargar();
+    this.serviciosBusq.cargar();
+    // Solo el admin elige el vendedor: el listado de vendedores es solo para él (un vendedor ve únicamente su propio perfil)
+    if (this.esAdmin) this.vendedoresBusq.cargar();
   }
 
   get items(): FormArray<FormGroup> {
-    return this.form.get('items') as FormArray<FormGroup>;
+    return this.form?.get('items') as FormArray<FormGroup>;
   }
 
   protected crearFormulario() {
@@ -93,8 +104,9 @@ export class VentaFormComponent extends FormularioBase<Venta> {
     this.items.removeAt(i);
   }
 
+  /** Producto elegido en un renglón (aunque ya no esté entre los resultados de la búsqueda actual). */
   producto(id: string): Producto | undefined {
-    return this.productos.find((p) => p._id === id);
+    return this.productosBusq.conocido(id);
   }
 
   subtotal(i: number): number {
@@ -143,6 +155,11 @@ export class VentaFormComponent extends FormularioBase<Venta> {
       fechaEntrega: venta.fechaEntrega ? String(venta.fechaEntrega).slice(0, 10) : '',
       servicioIds: (venta.servicios ?? []).map((s) => s._id),
     });
+    // Lo que trae la venta tiene que aparecer en los desplegables aunque no esté en la primera página de resultados
+    this.clientesBusq.recordar([venta.cliente]);
+    this.vendedoresBusq.recordar([venta.vendedor]);
+    this.productosBusq.recordar((venta.items ?? []).map((item) => item.producto));
+    this.serviciosBusq.recordar(venta.servicios ?? []);
   }
 
   override guardar(): void {

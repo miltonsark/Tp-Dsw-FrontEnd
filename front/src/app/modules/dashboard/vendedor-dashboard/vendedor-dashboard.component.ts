@@ -1,11 +1,12 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { formatDate } from '@angular/common';
+import { forkJoin } from 'rxjs';
 import { AuthService } from '../../../shared/services/auth.service';
 import { MENU_PERSONAL, Rol } from '../../../shared/auth/roles';
 import { Producto } from '../../../shared/models/producto.model';
 import { Servicio } from '../../../shared/models/servicio.model';
-import { Venta } from '../../../shared/models/venta.model';
-import { ResumenVentas, resumirVentas } from '../../../shared/utils/venta';
+import { ResumenVentas, Venta } from '../../../shared/models/venta.model';
 import { VentasService } from '../../ventas/ventas.service';
 import { ProductosService } from '../../productos/producto.service';
 import { ServiciosService } from '../../servicios/servicio.service';
@@ -23,9 +24,10 @@ export class VendedorDashboardComponent implements OnInit {
   private readonly productos = inject(ProductosService);
   private readonly servicios = inject(ServiciosService);
   private readonly solicitudes = inject(SolicitudesService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  /** Cuántos pedidos pendientes se muestran en el panel (el resto está en Ventas). */
-  private static readonly PEDIDOS_VISIBLES = 5;
+  /** Cuántos pedidos pendientes se piden y se muestran en el panel (el resto está en Ventas). */
+  static readonly PEDIDOS_VISIBLES = 5;
   /** Se considera stock bajo a partir de esta cantidad hacia abajo. */
   private static readonly UMBRAL_STOCK_BAJO = 2;
 
@@ -37,8 +39,9 @@ export class VendedorDashboardComponent implements OnInit {
   readonly veSolicitudes = this.rol === 'admin' || this.rol === 'operario';
   readonly accesos = MENU_PERSONAL.filter((i) => i.roles.includes(this.rol as Rol) && i.ruta !== '/vendedor-dashboard');
 
+  /** Indicadores que calcula el backend: no se descargan las ventas para contarlas. */
   resumen: ResumenVentas | null = null;
-  /** Primeros pedidos pendientes; se calcula una sola vez para no recrear el array en cada ciclo de la vista. */
+  /** Los últimos pedidos pendientes (una página corta, no la lista completa). */
   pedidosParaConcretar: Venta[] = [];
   stockBajo: Producto[] = [];
   misServicios: Servicio[] = [];
@@ -65,18 +68,26 @@ export class VendedorDashboardComponent implements OnInit {
     }
 
     if (this.veVentas) {
-      const vendedorId = this.rol === 'vendedor' ? this.auth.getVendedorId() : null;
-      this.ventas.getVentas().subscribe({
-        next: ({ data }) => {
-          this.resumen = resumirVentas(data, this.hoy, vendedorId);
-          this.pedidosParaConcretar = this.resumen.pendientes.slice(0, VendedorDashboardComponent.PEDIDOS_VISIBLES);
-          this.cargando = false;
-        },
-        error: () => {
-          this.error = 'No se pudieron cargar las ventas.';
-          this.cargando = false;
-        },
-      });
+      // Los totales del mes los calcula el back (si es vendedor, solo con sus ventas) y de los pendientes
+      // se trae una página corta: el panel nunca descarga todas las ventas.
+      const desde = formatDate(new Date(this.hoy.getFullYear(), this.hoy.getMonth(), 1), 'yyyy-MM-dd', 'es-AR');
+      const hasta = formatDate(this.hoy, 'yyyy-MM-dd', 'es-AR');
+      forkJoin({
+        resumen: this.ventas.resumen({ desde, hasta }),
+        pendientes: this.ventas.listar({ pagina: 1, porPagina: VendedorDashboardComponent.PEDIDOS_VISIBLES }, { estado: 'pendiente' }),
+      })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: ({ resumen, pendientes }) => {
+            this.resumen = resumen.data;
+            this.pedidosParaConcretar = pendientes.data;
+            this.cargando = false;
+          },
+          error: () => {
+            this.error = 'No se pudieron cargar las ventas.';
+            this.cargando = false;
+          },
+        });
     }
 
     if (this.rol === 'admin') {

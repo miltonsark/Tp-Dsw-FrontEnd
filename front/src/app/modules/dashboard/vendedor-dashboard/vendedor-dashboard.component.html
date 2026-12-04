@@ -11,11 +11,11 @@
     <section class="kpis" aria-label="Indicadores">
       <div class="panel kpi">
         <span class="kpi-etiqueta">Pedidos pendientes</span>
-        <span class="kpi-valor">{{ cargando ? '…' : (resumen?.pendientes?.length ?? 0) }}</span>
+        <span class="kpi-valor">{{ cargando ? '…' : (resumen?.pendientes ?? 0) }}</span>
       </div>
       <div class="panel kpi">
         <span class="kpi-etiqueta">{{ rol === 'vendedor' ? 'Tus ventas del mes' : 'Ventas del mes' }}</span>
-        <span class="kpi-valor">{{ cargando ? '…' : (resumen?.delMes ?? 0) }}</span>
+        <span class="kpi-valor">{{ cargando ? '…' : (resumen?.ventas ?? 0) }}</span>
       </div>
       <div class="panel kpi">
         <span class="kpi-etiqueta">{{ rol === 'vendedor' ? 'Vendiste en el mes' : 'Vendido en el mes' }}</span>
@@ -23,7 +23,7 @@
           @if (cargando) {
             …
           } @else {
-            {{ resumen?.vendidoDelMes ?? 0 | currency: 'ARS' : '$' : '1.0-0' : 'es-AR' }}
+            {{ resumen?.vendido ?? 0 | currency: 'ARS' : '$' : '1.0-0' : 'es-AR' }}
           }
         </span>
       </div>

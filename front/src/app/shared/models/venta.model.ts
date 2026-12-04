@@ -38,6 +38,21 @@ export interface VentaPayload {
   servicioIds?: string[];
 }
 
+/**
+ * Indicadores del panel del personal que calcula el backend (`GET /ventas/resumen`):
+ * pedidos pendientes y ventas concretadas o facturadas del período, sin traer las ventas.
+ */
+export interface ResumenVentas {
+  /** Cantidad de pedidos pendientes (en total, no solo los que muestra el panel). */
+  pendientes: number;
+  /** Ventas concretadas o facturadas en el período. */
+  ventas: number;
+  /** Suma de esas ventas. */
+  vendido: number;
+  desde: string;
+  hasta: string;
+}
+
 export interface FiltrosVenta {
   estado?: string;
   clienteId?: string;

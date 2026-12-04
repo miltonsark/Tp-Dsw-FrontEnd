@@ -11,6 +11,7 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { PaginadorComponent } from '../../shared/ui/paginador.component';
 import { StatusChipComponent } from '../../shared/ui/status-chip.component';
 import { CampoComponent } from '../../shared/ui/campo.component';
+import { BuscadorOpcionesComponent } from '../../shared/ui/buscador-opciones.component';
 
 // Este módulo se usa en los dos layouts: personal ("Ventas") y cliente ("Mis compras").
 // Alta y edición son solo del personal comercial.
@@ -33,6 +34,7 @@ const routes: Routes = [
     PaginadorComponent,
     StatusChipComponent,
     CampoComponent,
+    BuscadorOpcionesComponent,
   ],
 })
 export class VentasModule {}

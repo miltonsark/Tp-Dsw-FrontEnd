@@ -2,10 +2,10 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Factura } from '../../shared/models/factura.model';
-import { FiltrosVenta, RespuestaVenta, Venta, VentaPayload } from '../../shared/models/venta.model';
+import { FiltrosVenta, RespuestaVenta, ResumenVentas, Venta, VentaPayload } from '../../shared/models/venta.model';
 import { environment } from '../../../environments/environment';
 import { ConsultaListado, Listado } from '../../shared/models/listado.model';
-import { parametrosDeListado } from '../../shared/utils/parametros';
+import { parametros, parametrosDeListado } from '../../shared/utils/parametros';
 
 @Injectable({
   providedIn: 'root'
@@ -18,6 +18,14 @@ export class VentasService {
   /** Una página del listado (la búsqueda y la paginación las resuelve el backend). */
   listar(consulta: ConsultaListado, filtros: FiltrosVenta = {}): Observable<Listado<Venta>> {
     return this.http.get<Listado<Venta>>(this.apiUrl, { params: parametrosDeListado(consulta, filtros) });
+  }
+
+  /**
+   * Indicadores del panel calculados por el backend (pendientes y ventas del período), sin traer las ventas.
+   * Sin fechas, el período es el mes en curso. Un vendedor ve solo sus propias ventas.
+   */
+  resumen(periodo: { desde?: string; hasta?: string } = {}): Observable<{ data: ResumenVentas }> {
+    return this.http.get<{ data: ResumenVentas }>(`${this.apiUrl}/resumen`, { params: parametros(periodo) });
   }
 
   /** Lista de ventas (la más nueva primero). Los filtros los resuelve el backend. */

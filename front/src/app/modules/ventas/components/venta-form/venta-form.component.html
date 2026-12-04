@@ -13,19 +13,21 @@
     <legend>{{ esAdmin ? 'Cliente y vendedor' : 'Cliente' }}</legend>
     <div class="grid-campos">
       <app-campo etiqueta="Cliente" para="clienteId" [error]="error('clienteId')">
+        <app-buscador-opciones idInput="buscar-cliente" recurso="clientes" placeholder="Buscar por nombre, DNI o razón social" [busqueda]="clientesBusq" />
         <select class="form-select" id="clienteId" formControlName="clienteId" [class.is-invalid]="error('clienteId')"
                 [attr.aria-invalid]="!!error('clienteId')" [attr.aria-describedby]="error('clienteId') ? 'clienteId-error' : null">
           <option value="">Elegí un cliente</option>
-          @for (c of clientes; track c._id) {
+          @for (c of clientesBusq.opciones; track c._id) {
             <option [value]="c._id">{{ c.apellido }}, {{ c.nombre }}{{ c.razon_social ? ' — ' + c.razon_social : '' }}</option>
           }
         </select>
       </app-campo>
       @if (esAdmin) {
         <app-campo etiqueta="Vendedor" para="vendedorId" [opcional]="true" ayuda="Si lo dejás vacío, se asigna quien la concrete.">
+          <app-buscador-opciones idInput="buscar-vendedor" recurso="vendedores" placeholder="Buscar por nombre o apellido" [busqueda]="vendedoresBusq" />
           <select class="form-select" id="vendedorId" formControlName="vendedorId">
             <option value="">Sin asignar</option>
-            @for (v of vendedores; track v._id) {
+            @for (v of vendedoresBusq.opciones; track v._id) {
               <option [value]="v._id">{{ v.nombre }} {{ v.apellido }}</option>
             }
           </select>
@@ -39,6 +41,10 @@
 
   <fieldset>
     <legend>Productos</legend>
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="buscar-producto">Buscar producto</label>
+      <app-buscador-opciones idInput="buscar-producto" recurso="productos" placeholder="Buscar por nombre o descripción" [busqueda]="productosBusq" />
+    </div>
     <div formArrayName="items" class="d-flex flex-column gap-3">
       @for (item of items.controls; track item; let i = $index) {
         <div class="renglon-venta" [formGroupName]="i" role="group" [attr.aria-label]="'Producto ' + (i + 1)">
@@ -46,7 +52,7 @@
             <label class="form-label fw-semibold" [for]="'producto-' + i">Producto</label>
             <select class="form-select" [id]="'producto-' + i" formControlName="productoId" [class.is-invalid]="errorItem(i, 'productoId')">
               <option value="">Elegí un producto</option>
-              @for (p of productos; track p._id) {
+              @for (p of productosBusq.opciones; track p._id) {
                 <option [value]="p._id">{{ p.nombre }} — {{ p.importe_venta | currency: 'ARS' : '$' : '1.0-0' : 'es-AR' }} ({{ p.stock }} en stock)</option>
               }
             </select>
@@ -77,11 +83,17 @@
 
   <fieldset>
     <legend>Servicios <span class="text-secondary fw-normal small">(opcional, se cotizan por hora)</span></legend>
-    @if (servicios.length === 0) {
-      <p class="text-secondary">No hay servicios cargados.</p>
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="buscar-servicio">Buscar servicio</label>
+      <app-buscador-opciones idInput="buscar-servicio" recurso="servicios" placeholder="Buscar por descripción" [busqueda]="serviciosBusq" />
+    </div>
+    @if (serviciosBusq.opciones.length === 0) {
+      @if (!serviciosBusq.cargando && !serviciosBusq.error) {
+        <p class="text-secondary">{{ serviciosBusq.busqueda ? 'Ningún servicio coincide con la búsqueda.' : 'No hay servicios cargados.' }}</p>
+      }
     } @else {
       <div class="grid-campos mb-3" style="row-gap: 0.5rem">
-        @for (s of servicios; track s._id) {
+        @for (s of serviciosBusq.opciones; track s._id) {
           <div class="form-check">
             <input class="form-check-input" type="checkbox" [id]="'servicio-' + s._id" [checked]="servicioElegido(s._id)"
                    (change)="alternarServicio(s._id, $any($event.target).checked)">
